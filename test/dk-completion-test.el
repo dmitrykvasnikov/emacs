@@ -1,0 +1,81 @@
+;;; dk-completion-test.el --- Completion regressions after init -*- lexical-binding: t; -*-
+(require 'ert)
+(require 'cl-lib)
+(require 'corfu-auto)
+(require 'cape)
+(require 'eglot)
+
+(ert-deftest dk/corfu-reads-configured-prefix-and-delay ()
+  (should (equal corfu-auto-prefix dk/corfu-auto-prefix))
+  (should (equal corfu-auto-delay dk/corfu-auto-delay)))
+
+(ert-deftest dk/corfu-dot-triggers-in-eglot-managed-modes ()
+  (let ((corfu-auto-trigger ":")
+        managed)
+    (cl-letf (((symbol-function 'eglot-managed-p) (lambda () managed)))
+      (with-temp-buffer
+        (prog-mode)
+        (run-hooks 'eglot-managed-mode-hook)
+        (should (equal corfu-auto-trigger ":")))
+      (with-temp-buffer
+        (c-mode)
+        (setq managed t)
+        (run-hooks 'eglot-managed-mode-hook)
+        (run-hooks 'eglot-managed-mode-hook)
+        (should (equal corfu-auto-trigger ":."))
+        (setq managed nil)
+        (run-hooks 'eglot-managed-mode-hook)
+        (should (equal corfu-auto-trigger ":"))
+        (should-not (local-variable-p 'corfu-auto-trigger))
+        (setq-local corfu-auto-trigger "/")
+        (setq managed t)
+        (run-hooks 'eglot-managed-mode-hook)
+        (should (equal corfu-auto-trigger "/."))
+        (setq managed nil)
+        (run-hooks 'eglot-managed-mode-hook)
+        (should (equal corfu-auto-trigger "/"))))))
+
+(ert-deftest dk/corfu-popup-accepts-with-tab-and-enter ()
+  (dolist (key '("TAB" "RET" "<return>"))
+    (should (eq (keymap-lookup corfu-map key) #'corfu-insert))))
+
+(ert-deftest dk/cape-dabbrev-uses-its-own-prefix-minimum ()
+  (with-temp-buffer
+    (let ((corfu-auto-prefix 12)
+          (dk/cape-dabbrev-min-prefix 5)
+          (cape-dabbrev-buffer-function #'current-buffer))
+      (insert "capeword\ncape")
+      (should-not (dk/cape-dabbrev))
+      (insert "w")
+      (should (eq (plist-get (nthcdr 3 (dk/cape-dabbrev))
+                             :company-prefix-length)
+                  t))
+      (should (corfu--capf-wrapper #'dk/cape-dabbrev corfu-auto-prefix)))))
+
+(ert-deftest dk/eglot-advertised-trigger-overrides-corfu-prefix ()
+  (with-temp-buffer
+    (setq buffer-file-name
+          (expand-file-name "receiver.fixture" temporary-file-directory))
+    (let ((corfu-auto-prefix 12)
+          (completion-at-point-functions '(eglot-completion-at-point))
+          (trigger-characters [":"]))
+      ;; Keep the actual Eglot CAPF and Corfu prefix check. Simulate the
+      ;; server capabilities and response so ERT needs no language server.
+      (cl-letf (((symbol-function 'eglot-server-capable)
+                 (lambda (&rest _) (list :triggerCharacters trigger-characters)))
+                ((symbol-function 'eglot--current-server-or-lose)
+                 (lambda () 'test-server))
+                ((symbol-function 'eglot--request)
+                 (lambda (_ method &rest _)
+                   (should (eq method :textDocument/completion))
+                   [(:label "member") (:label "method")])))
+        (insert "receiver.")
+        (should-not (run-hook-wrapped 'completion-at-point-functions
+                                      #'corfu--capf-wrapper corfu-auto-prefix))
+        (setq trigger-characters ["."])
+        (let ((capf (run-hook-wrapped 'completion-at-point-functions
+                                      #'corfu--capf-wrapper corfu-auto-prefix)))
+          (should (eq (car capf) 'eglot-completion-at-point))
+          (should (= (nth 1 capf) (nth 2 capf) (point)))
+          (should (equal (sort (all-completions "" (nth 3 capf)) #'string<)
+                         '("member" "method"))))))))

@@ -106,7 +106,10 @@ Workspace members can have their own pyproject.toml but share a lock."
              ;; Never fall back to a shared REPL or run an untrusted program.
              (python (if trusted (dk/python--tool "python") null-device))
              (ready (and trusted (executable-find python)))
-             (black (and ready (executable-find (dk/python--tool "black"))))
+             (black (and ready
+                         (or (executable-find (dk/python--tool "black"))
+                             (and dk/python-global-black
+                                  (executable-find dk/python-global-black)))))
              (pylsp (and ready (dk/python--pylsp-program)))
              (black-args (cdr (alist-get 'black apheleia-formatters))))
         (setq-local python-interpreter python
@@ -115,8 +118,7 @@ Workspace members can have their own pyproject.toml but share a lock."
                     eglot-server-programs
                     (cons '((python-mode python-ts-mode) . dk/python--pylsp)
                           eglot-server-programs))
-        ;; Keep Apheleia's stdin and filename arguments.  Remove the PATH
-        ;; entry even for manual formatting when local Black is unavailable.
+        ;; Keep Apheleia's arguments and use the selected executable by path.
         (setq-local apheleia-formatters
                     (assq-delete-all 'black (copy-sequence apheleia-formatters)))
         (if black
@@ -131,16 +133,24 @@ Workspace members can have their own pyproject.toml but share a lock."
                    dk/python-uv-root))
          ((and ready dk/python-global-pylsp (not pylsp))
           (message "Cannot find the configured pylsp at %s" dk/python-global-pylsp))
-         ((not (and black pylsp))
+         ((not (and ready pylsp))
           (message "Missing .venv %s, run uv sync in %s"
-                   (cond ((not ready) "Python")
-                         ((not pylsp) "pylsp")
-                         (t "Black"))
+                   (if ready "pylsp" "Python") dk/python-uv-root))
+         ((not black)
+          (message "Black unavailable in %s. Add it with uv add --dev black or check dk/python-global-black"
                    dk/python-uv-root)))))))
+
+(defun dk/python-highlight-trailing-whitespace ()
+  "Highlight trailing whitespace after Python code and comments."
+  (setq-local show-trailing-whitespace nil)
+  (font-lock-add-keywords nil
+                         '(("[^ \t\n]\\([ \t]+\\)$" (1 'trailing-whitespace prepend)))
+                         t))
 
 (use-package python
   :ensure nil
-  :hook (python-base-mode . dk/python-setup))
+  :hook ((python-base-mode . dk/python-setup)
+         (python-base-mode . dk/python-highlight-trailing-whitespace)))
 
 (defun dk/python--run (args &optional interactive-input)
   (unless (derived-mode-p 'python-base-mode)

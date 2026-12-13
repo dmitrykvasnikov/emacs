@@ -16,7 +16,11 @@ trigger characters advertised by the language server.")
   "Minimum prefix length for the Cape word fallback, including manual completion.
 This minimum applies independently of `dk/corfu-auto-prefix'.")
 
-(defvar dk/python-global-pylsp nil
+(defvar dk/python-global-black "/usr/bin/black"
+  "Absolute path to shared Black for uv workspaces without a local Black.
+When nil, only use the workspace's own .venv/bin/black.")
+
+(defvar dk/python-global-pylsp "/usr/bin/pylsp"
   "Absolute path to a shared pylsp executable for uv workspaces.
 When nil, use the workspace's own .venv/bin/pylsp.")
 

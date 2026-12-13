@@ -1,8 +1,32 @@
-;;; dk-languages-test.el --- Python environment selection after init -*- lexical-binding: t; -*-
+;;; dk-languages-test.el --- Python configuration after init -*- lexical-binding: t; -*-
 (require 'ert)
 (require 'ert-x)
 (require 'eglot)
 (require 'python)
+
+(ert-deftest dk/python-trailing-whitespace-skips-blank-lines ()
+  (dolist (mode (if (treesit-ready-p 'python t)
+                    '(python-mode python-ts-mode)
+                  '(python-mode)))
+    (with-temp-buffer
+      (insert "def f():\n    pass \t\n \t \n    # comment  \n")
+      (funcall mode)
+      (font-lock-ensure)
+      (should-not show-trailing-whitespace)
+      (goto-char (point-min))
+      (forward-line 1)
+      (should-not (memq 'trailing-whitespace
+                        (ensure-list (get-text-property (point) 'face))))
+      (end-of-line)
+      (should (memq 'trailing-whitespace
+                    (ensure-list (get-text-property (1- (point)) 'face))))
+      (forward-line 1)
+      (should-not (memq 'trailing-whitespace
+                        (ensure-list (get-text-property (point) 'face))))
+      (forward-line 1)
+      (end-of-line)
+      (should (memq 'trailing-whitespace
+                    (ensure-list (get-text-property (1- (point)) 'face)))))))
 
 (defun dk/test-python-project (root &rest tools)
   "Create a nested source file and inert TOOLS in a locked workspace at ROOT."
@@ -143,7 +167,8 @@
 (ert-deftest dk/python-uv-missing-tools-never-use-path ()
   (ert-with-temp-directory temp
     (let ((trusted-content (list (abbreviate-file-name (file-truename temp))))
-          (dk/python-global-pylsp nil))
+          (dk/python-global-pylsp nil)
+          (dk/python-global-black nil))
       (dolist (tool '(nil "black" "pylsp"))
         (let* ((root (expand-file-name (format "%s/" tool) temp))
                (file (apply #'dk/test-python-project root
@@ -159,6 +184,28 @@
               (unless tool
                 (should-error (dk/python-test) :type 'user-error)
                 (should-not (file-exists-p (expand-file-name ".venv" root)))))))))))
+
+(ert-deftest dk/python-uv-prefers-local-black-and-falls-back-to-shared-black ()
+  (ert-with-temp-directory temp
+    (let* ((root (file-name-as-directory (file-truename temp)))
+           (trusted-content (list (abbreviate-file-name root)))
+           (file (dk/test-python-project root "python" "black"))
+           (local-black (expand-file-name ".venv/bin/black" root))
+           (dk/python-global-black (expand-file-name "shared-black" root))
+           (dk/python-global-pylsp nil))
+      (write-region "#!/bin/sh\n" nil dk/python-global-black nil 'silent)
+      (set-file-modes dk/python-global-black #o700)
+      (dk/test-with-python-file file
+        (should (equal (car (alist-get 'black apheleia-formatters)) local-black)))
+      (delete-file local-black)
+      (dk/test-with-python-file file
+        (should apheleia-mode)
+        (should (equal (car (alist-get 'black apheleia-formatters))
+                       dk/python-global-black)))
+      (delete-file dk/python-global-black)
+      (dk/test-with-python-file file
+        (should-not apheleia-mode)
+        (should-not (alist-get 'black apheleia-formatters))))))
 
 (ert-deftest dk/python-uv-uses-shared-pylsp-with-workspace-venv ()
   (ert-with-temp-directory temp

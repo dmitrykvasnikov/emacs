@@ -156,7 +156,7 @@ Rustic's own format-on-save path are disabled. apheleia picks the tool from its 
 |---|---|---|---|
 | `rustfmt` | `rustup component add rustfmt` | `rustic-mode`, `rust-mode`, `rust-ts-mode` | |
 | `gofmt` | `go` | `go-ts-mode` | ships inside the `go` package |
-| `black` | [uv project](#python-with-uv) | `python-mode`, `python-ts-mode` | Apheleia uses the workspace's `.venv/bin/black` |
+| `black` | [uv project](#python-with-uv) | `python-mode`, `python-ts-mode` | Apheleia prefers the workspace's `.venv/bin/black` and falls back to `/usr/bin/black` |
 | `clang-format` | `clang` | `c-ts-mode`, `c++-ts-mode` | only runs in trees that contain `.clang-format` or `_clang-format` — `dk/apheleia-inhibit-p` (`src/dk-functions.el`) inhibits it everywhere else |
 | `fourmolu` | `cabal install fourmolu` (or `ghcup`, or AUR `fourmolu-bin`) | `haskell-mode`, `haskell-ts-mode` | apheleia's Haskell default is fourmolu, **not** ormolu; only runs in trees that contain `fourmolu.yaml` (`dk/apheleia-inhibit-p`) |
 
@@ -225,6 +225,11 @@ To share one pylsp installation across uv projects, set its absolute path in
 You can omit `python-lsp-server` from the project's development dependencies.
 Emacs passes the project's existing `.venv` as `VIRTUAL_ENV` to the shared
 server, so Jedi can resolve imports from that environment.
+
+Black can also be shared across uv projects. Emacs prefers a project's
+`.venv/bin/black` and uses `/usr/bin/black` when the project has no executable
+copy. Set `dk/python-global-black` in `custom.el` to use a different absolute
+path, or set it to `nil` to require a project-local Black.
 
 `src/dk-languages.el` looks up the nearest `uv.lock` through the Git root,
 or up the directory tree outside Git. A member's `pyproject.toml` alone
@@ -418,7 +423,7 @@ Listed so as not to over-install.
 | `git-delta`, `difftastic` | magit needs nothing beyond `git` |
 | `sqlite`, `graphviz`, LaTeX | no org-roam, no org-babel graphing, no LaTeX export configured |
 | `aspell` / `hunspell` | optional spell checker for Markdown and Org; Flyspell activates when one is available (`src/dk-writing.el`) |
-| system-wide `pylsp`, `pyflakes`, `black` | [uv workspaces](#python-with-uv) supply their own tools |
+| system-wide `pylsp`, `pyflakes`, `black` | Optional when [uv workspaces](#python-with-uv) supply their own tools |
 | `exec-path-from-shell` | only needed if Emacs is launched from a desktop launcher with a different `PATH` — see the note in §11 |
 
 ---

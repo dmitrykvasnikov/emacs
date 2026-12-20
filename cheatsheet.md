@@ -110,7 +110,7 @@ until confirming:
 
 | Key | Action |
 | --- | --- |
-| `C-x C-f` | Find or create a file |
+| `C-x C-f` | Find or create a file, with live preview as you move through candidates |
 | `C-x C-s` | Save the current file |
 | `C-x s` | Save some or all modified buffers |
 | `C-x C-w` | Save as another file |

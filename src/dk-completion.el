@@ -9,6 +9,8 @@
 (require 'dk-functions)                 ; `dk/consult-line-repeat'
 
 (defvar comint-mode-map)
+(defvar consult--completion-candidate-hook)
+(defvar consult-preview-key)
 (defvar corfu-auto-trigger)
 (defvar-local dk/corfu--previous-trigger nil)
 
@@ -114,11 +116,39 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Consult commands
+
+(declare-function consult--file-preview "consult")
+(declare-function consult--with-preview-f "consult")
+
+(defun dk/--read-file-with-preview (reader &rest args)
+  "Call the file name READER with ARGS and Consult live preview."
+  ;; Keep Emacs's file name reader for path editing, defaults and history.
+  ;; Restore the reader before entering the prompt so nested prompts use it.
+  (let ((read-file-name-function reader))
+    (consult--with-preview-f
+     consult-preview-key (consult--file-preview)
+     (lambda (_narrow _input candidate) candidate)
+     (lambda ()
+       (when-let* ((candidate (run-hook-with-args-until-success
+                               'consult--completion-candidate-hook)))
+         (ignore-errors (substitute-in-file-name candidate))))
+     nil
+     (lambda () (apply reader args)))))
+
+(defun dk/find-file-with-preview ()
+  "Visit a file like `find-file', with live preview while selecting it."
+  (interactive)
+  (require 'consult)
+  (let ((read-file-name-function
+         (apply-partially #'dk/--read-file-with-preview
+                          (or read-file-name-function #'read-file-name-default))))
+    (call-interactively #'find-file)))
 ;;
 ;; Live-previewing replacements for the built-in commands: each one feeds a
 ;; completing-read, so vertico/orderless/marginalia apply to all of them.
 (use-package consult
-  :bind (("C-x b"   . consult-buffer)          ;; buffers + recent files + bookmarks
+  :bind (("C-x C-f" . dk/find-file-with-preview)
+         ("C-x b"   . consult-buffer)          ;; buffers + recent files + bookmarks
          ("C-x 4 b" . consult-buffer-other-window)
          ;; `C-c f', not `C-c C-f': the latter is major-mode territory, and it
          ;; was already being taken back -- org binds it to

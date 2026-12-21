@@ -59,5 +59,9 @@
 ;; (completion, must-match, vertico-map, ...), so one binding covers all prompts.
 (define-key minibuffer-local-map (kbd "S-<backspace>") #'backward-kill-word)
 
+;; Move cursor to next closing delimeter
+(global-set-key (kbd "C-<return>") #'dk/after-next-closer)
+
+
 (provide 'dk-keymap)
 ;;; dk-keymap.el ends here

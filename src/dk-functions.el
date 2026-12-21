@@ -90,6 +90,14 @@ TRAMP there is no trash and the delete is permanent, so make Dired ask
   (when (file-remote-p default-directory)
     (setq-local dired-recursive-deletes 'top)))
 
+;; Some regular helpers
+(defun dk/after-next-closer ()
+  "Move point just after the nearest closing delimiter: ) ] } or the closing quote."
+  (interactive)
+  (if (nth 3 (syntax-ppss))
+      (up-list 1 t t)
+    (re-search-forward "[])}]" nil t)))
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Persisted histories
 (defun dk/savehist-with-plain-kill-ring (save &rest args)
